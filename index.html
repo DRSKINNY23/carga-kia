@@ -137,6 +137,19 @@
   .result__big small { font-size: 28px; font-weight: 650; letter-spacing: 0; color: var(--accent); margin-left: 4px; }
   .result__line { margin: 0; font-size: 17px; color: var(--ink-2); }
 
+  .result__time { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--edge); }
+  .result__mid { margin: 2px 0 4px; font-size: 46px; font-weight: 750; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .result__note { margin: 10px 0 0; font-size: 15px; color: #ffe2a8; }
+  .chargers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .charger {
+    min-height: 70px; border-radius: var(--r-lg); border: 1px solid var(--edge-soft);
+    background: rgba(255, 255, 255, .06); color: var(--ink); font: inherit; touch-action: manipulation;
+    display: grid; align-content: center; gap: 2px; padding: 8px 10px;
+  }
+  .charger b { font-size: 21px; font-weight: 750; }
+  .charger span { font-size: 14px; color: var(--ink-2); }
+  .charger[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #04241c; box-shadow: 0 0 18px rgba(79, 227, 193, .45); }
+  .charger[aria-pressed="true"] span { color: #0b3b2f; }
   .warn { margin: 0; padding: 14px 16px; border-radius: var(--r-lg); font-size: 17px; color: #ffe2a8; background: rgba(255, 176, 32, .16); border: 1px solid rgba(255, 196, 92, .35); }
   [hidden] { display: none !important; }
 
@@ -210,8 +223,26 @@
     <p class="result__lead">Programa la carga en</p>
     <p class="result__big" id="res">29,1<small>kWh</small></p>
     <p class="result__line" id="resLine">del 30 % al 80 %</p>
+    <div class="result__time">
+      <p class="result__lead">Déjalo enchufado</p>
+      <p class="result__mid" id="dur">4 h 25 min</p>
+      <p class="result__line" id="ready">Si lo enchufas ahora, estará a las 23:40</p>
+      <p class="result__note" id="slow" hidden>Por encima del 90 % carga más despacio: puede tardar un poco más.</p>
+    </div>
   </section>
   <p class="warn" id="warn" role="alert" hidden></p>
+
+  <section class="glass controls" aria-labelledby="chg-l">
+    <div>
+      <div class="field__top"><span class="label" id="chg-l">Cargador</span><span class="kwh">Se queda guardado</span></div>
+      <div class="chargers" role="group" aria-labelledby="chg-l">
+        <button type="button" class="charger" data-kw="2.3"><b>2,3 kW</b><span>Enchufe normal</span></button>
+        <button type="button" class="charger" data-kw="3.7"><b>3,7 kW</b><span>Enchufe 16 A</span></button>
+        <button type="button" class="charger" data-kw="7.4"><b>7,4 kW</b><span>Wallbox</span></button>
+        <button type="button" class="charger" data-kw="11"><b>11 kW</b><span>Wallbox trifásico</span></button>
+      </div>
+    </div>
+  </section>
 
   <section class="glass">
     <details>
@@ -233,7 +264,25 @@
   const clamp = (n) => Math.min(100, Math.max(0, n));
   const read = (id) => { const n = parseInt(String($(id).value).replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
 
-  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to; } catch (_) {}
+  const EFF = 0.9; // about 10 % is lost between the plug and the battery
+  let kw = 7.4;
+  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to; if (s.kw > 0) kw = s.kw; } catch (_) {}
+  const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw })); } catch (_) {} };
+  const hhmm = (d) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+  function timing(diff, b) {
+    document.querySelectorAll('.charger').forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.kw) === kw)));
+    if (!(diff > 0)) { $('dur').textContent = '--'; $('ready').textContent = ''; $('slow').hidden = true; return; }
+    const minutes = Math.ceil((diff / (kw * EFF)) * 60 / 5) * 5; // round up to 5 minutes
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    $('dur').textContent = (h ? h + ' h' : '') + (h && m ? ' ' : '') + (m || !h ? m + ' min' : '');
+    const end = new Date(Date.now() + minutes * 60000);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const endDay = new Date(end); endDay.setHours(0, 0, 0, 0);
+    const days = Math.round((endDay - today) / 86400000);
+    $('ready').textContent = 'Si lo enchufas ahora, estará a las ' + hhmm(end) + (days === 1 ? ' de mañana' : days > 1 ? ' (en ' + days + ' días)' : '');
+    $('slow').hidden = !(b > 90);
+  }
 
   function battery(a, b) {
     const okA = Number.isFinite(a) ? clamp(a) : 0, okB = Number.isFinite(b) ? clamp(b) : okA;
@@ -254,15 +303,18 @@
     document.querySelectorAll('.preset').forEach((p) => p.setAttribute('aria-pressed', String(Number(p.dataset.to) === b)));
     document.querySelectorAll('#table tr[data-p]').forEach((tr) => tr.classList.toggle('is-on', Number(tr.dataset.p) === a || Number(tr.dataset.p) === b));
     battery(a, b);
-    const fail = (msg) => { $('res').innerHTML = '--<small>kWh</small>'; $('resLine').textContent = ''; warn.textContent = msg; warn.hidden = false; };
+    const fail = (msg) => { $('res').innerHTML = '--<small>kWh</small>'; $('resLine').textContent = ''; timing(0, b); warn.textContent = msg; warn.hidden = false; };
     if (!Number.isFinite(a) || !Number.isFinite(b)) return fail('Escribe los dos porcentajes.');
     if (a < 0 || a > 100 || b < 0 || b > 100) return fail('Los porcentajes van de 0 a 100.');
     if (b <= a) return fail('"Cargar hasta" tiene que ser mayor que "Batería ahora".');
     const diff = Math.round((kwh(b) - kwh(a)) * 10) / 10;
     $('res').innerHTML = fmt(diff) + '<small>kWh</small>';
     $('resLine').textContent = 'del ' + a + ' % al ' + b + ' %';
-    try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b })); } catch (_) {}
+    timing(diff, b);
+    save(a, b);
   }
+  document.querySelectorAll('.charger').forEach((btn) => btn.addEventListener('click', () => { kw = Number(btn.dataset.kw); calc(); }));
+  setInterval(calc, 30000); // keep "si lo enchufas ahora" current while the app stays open
 
   document.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', () => {
     const id = btn.dataset.step, cur = read(id);
