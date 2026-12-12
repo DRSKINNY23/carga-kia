@@ -1,5 +1,5 @@
 // Offline cache: the app works without connection once opened. Bump VERSION on every change.
-const VERSION = 'carga-kia-v4';
+const VERSION = 'carga-kia-v5';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
