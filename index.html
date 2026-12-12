@@ -162,10 +162,12 @@
     background: rgba(16, 34, 48, .86); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 24px 60px -20px rgba(0, 0, 0, .8);
   }
+  dialog.kwcard:focus { outline: none; }
   dialog.kwcard::backdrop { background: rgba(2, 8, 13, .55); }
   dialog.kwcard[open] { animation: fade-in .14s ease-out; }
   @keyframes fade-in { from { opacity: 0; } }
-  .kwcard .num input { font-size: 38px; padding-right: 56px; }
+  .kwcard .num input { font-size: 34px; padding-right: 44px; }
+  .kwcard .num span { right: 12px; font-size: 18px; }
   .kwcard__btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 14px; }
   .kwcard__btns button { min-height: 52px; border-radius: var(--r-pill); font: inherit; font-size: 18px; font-weight: 650; border: 1px solid var(--edge-soft); }
   .btn-ghost { background: rgba(255, 255, 255, .08); color: var(--ink); }
@@ -297,10 +299,14 @@
   <div class="sheet__body"><div class="cols" id="table"></div></div>
 </dialog>
 
-<dialog class="kwcard" id="kwCard" aria-labelledby="kw-h">
+<dialog class="kwcard" id="kwCard" aria-labelledby="kw-h" tabindex="-1">
   <form method="dialog" id="kwForm" novalidate>
     <label class="label" id="kw-h" for="kwInput">Potencia del cargador</label>
-    <div class="num"><input id="kwInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="5,0"><span aria-hidden="true">kW</span></div>
+    <div class="stepper">
+      <button type="button" class="btn-round" data-kwstep="-0.1" aria-label="Restar 0,1 kW">−</button>
+      <div class="num"><input id="kwInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="5,0"><span aria-hidden="true">kW</span></div>
+      <button type="button" class="btn-round" data-kwstep="0.1" aria-label="Sumar 0,1 kW">+</button>
+    </div>
     <p class="hint" id="kwHint">Mientras carga, el coche o la app de Kia muestran los kW reales.</p>
     <div class="kwcard__btns">
       <button type="button" class="btn-ghost" id="kwCancel">Cancelar</button>
@@ -379,7 +385,7 @@
   const card = $('kwCard');
   document.querySelectorAll('.charger').forEach((btn) => btn.addEventListener('click', () => {
     if (btn.dataset.kw === 'custom') {
-      $('kwInput').value = custom ? String(kw).replace('.', ',') : '';
+      $('kwInput').value = String(kw).replace('.', ','); // start from the current power; adjust with − / +
       $('kwHint').textContent = 'Mientras carga, el coche o la app de Kia muestran los kW reales.';
       openCard();
     } else { custom = false; kw = Number(btn.dataset.kw); calc(); }
@@ -392,6 +398,11 @@
     closeCard(); calc();
   });
   $('kwCancel').addEventListener('click', closeCard);
+  document.querySelectorAll('[data-kwstep]').forEach((b) => b.addEventListener('click', () => {
+    const cur = parseFloat($('kwInput').value.replace(',', '.'));
+    const next = Math.min(22, Math.max(1, Math.round(((Number.isFinite(cur) ? cur : kw) + Number(b.dataset.kwstep)) * 10) / 10));
+    $('kwInput').value = next.toFixed(1).replace('.', ',');
+  }));
   card.addEventListener('cancel', (e) => { e.preventDefault(); closeCard(); }); // Esc
 
   // iOS pans the visible area when the keyboard opens; a fixed card would then sit partly off-screen.
@@ -407,8 +418,8 @@
     lockedY = window.scrollY;
     Object.assign(document.body.style, { position: 'fixed', top: -lockedY + 'px', left: '0', right: '0' });
     placeCard();
-    card.showModal();
-    $('kwInput').focus();
+    card.showModal();   // no keyboard unless the number itself is tapped
+    card.focus({ preventScroll: true }); // focus the card itself: no ring on a button, no keyboard
     if (vv) { vv.addEventListener('resize', placeCard); vv.addEventListener('scroll', placeCard); }
   }
   function closeCard() {
