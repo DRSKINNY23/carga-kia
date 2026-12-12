@@ -155,7 +155,8 @@
   .hint { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); }
   /* "Otra potencia": a card pinned near the top, so the keyboard never covers it and nothing has to scroll */
   dialog.kwcard {
-    position: fixed; inset: calc(env(safe-area-inset-top) + 14px) 0 auto 0; margin: 0 auto;
+    position: fixed; inset: calc(env(safe-area-inset-top) + 14px + var(--vv-top, 0px)) 0 auto 0; margin: 0 auto;
+    max-height: calc(var(--vv-h, 100vh) - env(safe-area-inset-top) - 28px); overflow-y: auto;
     width: calc(100% - 28px); max-width: 432px; padding: 18px 16px 16px; color: var(--ink);
     border: 1px solid var(--edge-soft); border-radius: var(--r-xl);
     background: rgba(16, 34, 48, .86); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
@@ -380,8 +381,7 @@
     if (btn.dataset.kw === 'custom') {
       $('kwInput').value = custom ? String(kw).replace('.', ',') : '';
       $('kwHint').textContent = 'Mientras carga, el coche o la app de Kia muestran los kW reales.';
-      card.showModal();
-      $('kwInput').focus(); // the card sits near the top: the keyboard opens below it and the page never scrolls
+      openCard();
     } else { custom = false; kw = Number(btn.dataset.kw); calc(); }
   }));
   $('kwForm').addEventListener('submit', (e) => {
@@ -389,9 +389,36 @@
     const v = parseFloat($('kwInput').value.replace(',', '.'));
     if (!(v > 0 && v <= 50)) { $('kwHint').textContent = 'Escribe los kW del cargador, por ejemplo 6,6.'; return; }
     custom = true; kw = Math.round(v * 10) / 10;
-    $('kwInput').blur(); card.close(); calc();
+    closeCard(); calc();
   });
-  $('kwCancel').addEventListener('click', () => { $('kwInput').blur(); card.close(); });
+  $('kwCancel').addEventListener('click', closeCard);
+  card.addEventListener('cancel', (e) => { e.preventDefault(); closeCard(); }); // Esc
+
+  // iOS pans the visible area when the keyboard opens; a fixed card would then sit partly off-screen.
+  // Keep it pinned to the top of what is actually visible, and lock the page behind it so nothing moves.
+  const vv = window.visualViewport;
+  let lockedY = 0;
+  function placeCard() {
+    const root = document.documentElement.style;
+    root.setProperty('--vv-top', (vv ? vv.offsetTop : 0) + 'px');
+    root.setProperty('--vv-h', (vv ? vv.height : window.innerHeight) + 'px');
+  }
+  function openCard() {
+    lockedY = window.scrollY;
+    Object.assign(document.body.style, { position: 'fixed', top: -lockedY + 'px', left: '0', right: '0' });
+    placeCard();
+    card.showModal();
+    $('kwInput').focus();
+    if (vv) { vv.addEventListener('resize', placeCard); vv.addEventListener('scroll', placeCard); }
+  }
+  function closeCard() {
+    $('kwInput').blur();
+    if (vv) { vv.removeEventListener('resize', placeCard); vv.removeEventListener('scroll', placeCard); }
+    card.close();
+    Object.assign(document.body.style, { position: '', top: '', left: '', right: '' });
+    window.scrollTo({ top: lockedY, behavior: 'instant' });
+    document.documentElement.style.removeProperty('--vv-top');
+  }
   setInterval(calc, 30000); // keep "si lo enchufas ahora" current while the app stays open
 
   document.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', () => {
