@@ -152,10 +152,23 @@
   .charger[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #04241c; box-shadow: 0 0 18px rgba(79, 227, 193, .45); }
   .charger[aria-pressed="true"] span { color: #0b3b2f; }
   .charger--wide { grid-column: 1 / -1; }
-  .custom-kw { margin-top: 14px; }
-  .custom-kw .num input { font-size: 34px; padding-right: 56px; }
   .hint { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); }
-  html.kb-open main { padding-bottom: 50vh; }   /* lets the custom kW field scroll up above the keyboard */
+  /* "Otra potencia": a card pinned near the top, so the keyboard never covers it and nothing has to scroll */
+  dialog.kwcard {
+    position: fixed; inset: calc(env(safe-area-inset-top) + 14px) 0 auto 0; margin: 0 auto;
+    width: calc(100% - 28px); max-width: 432px; padding: 18px 16px 16px; color: var(--ink);
+    border: 1px solid var(--edge-soft); border-radius: var(--r-xl);
+    background: rgba(16, 34, 48, .86); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 24px 60px -20px rgba(0, 0, 0, .8);
+  }
+  dialog.kwcard::backdrop { background: rgba(2, 8, 13, .55); }
+  dialog.kwcard[open] { animation: fade-in .14s ease-out; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .kwcard .num input { font-size: 38px; padding-right: 56px; }
+  .kwcard__btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 14px; }
+  .kwcard__btns button { min-height: 52px; border-radius: var(--r-pill); font: inherit; font-size: 18px; font-weight: 650; border: 1px solid var(--edge-soft); }
+  .btn-ghost { background: rgba(255, 255, 255, .08); color: var(--ink); }
+  .btn-main { background: var(--accent); color: #04241c; border-color: transparent !important; }
   .warn { margin: 0; padding: 14px 16px; border-radius: var(--r-lg); font-size: 17px; color: #ffe2a8; background: rgba(255, 176, 32, .16); border: 1px solid rgba(255, 196, 92, .35); }
   [hidden] { display: none !important; }
 
@@ -190,10 +203,10 @@
 
   @media (prefers-reduced-motion: reduce) {
     .battery__now, .battery__add, .btn-round { transition: none; }
-    dialog.sheet[open] { animation: none; }
+    dialog.sheet[open], dialog.kwcard[open] { animation: none; }
   }
   @media (prefers-reduced-transparency: reduce) {
-    .glass, .btn-round, dialog.sheet { -webkit-backdrop-filter: none; backdrop-filter: none; background: #13283a; }
+    .glass, .btn-round, dialog.sheet, dialog.kwcard { -webkit-backdrop-filter: none; backdrop-filter: none; background: #13283a; }
     body::before { background: #05141f; }
   }
 </style>
@@ -266,11 +279,6 @@
         <button type="button" class="charger" data-kw="11"><b>11 kW</b><span>Wallbox trifásico</span></button>
         <button type="button" class="charger charger--wide" data-kw="custom" id="chgCustom"><b>Otra potencia</b><span id="chgCustomSub">La que marque el coche al cargar</span></button>
       </div>
-      <div class="custom-kw" id="customBox" hidden>
-        <label class="label" for="kwInput">Potencia del cargador</label>
-        <div class="num"><input id="kwInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="5,0"><span aria-hidden="true">kW</span></div>
-        <p class="hint">Mientras carga, el coche o la app de Kia muestran los kW reales.</p>
-      </div>
       <p class="result__note" id="capNote" hidden>El EV3 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
     </div>
   </section>
@@ -286,6 +294,18 @@
     <button type="button" class="sheet__close" id="closeTable" aria-label="Cerrar la tabla">✕</button>
   </div>
   <div class="sheet__body"><div class="cols" id="table"></div></div>
+</dialog>
+
+<dialog class="kwcard" id="kwCard" aria-labelledby="kw-h">
+  <form method="dialog" id="kwForm" novalidate>
+    <label class="label" id="kw-h" for="kwInput">Potencia del cargador</label>
+    <div class="num"><input id="kwInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="5,0"><span aria-hidden="true">kW</span></div>
+    <p class="hint" id="kwHint">Mientras carga, el coche o la app de Kia muestran los kW reales.</p>
+    <div class="kwcard__btns">
+      <button type="button" class="btn-ghost" id="kwCancel">Cancelar</button>
+      <button type="submit" class="btn-main">Guardar</button>
+    </div>
+  </form>
 </dialog>
 
 <script>
@@ -304,14 +324,13 @@
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
     if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to;
-    if (s.kw > 0) kw = s.kw; custom = !!s.custom; if (custom) $('kwInput').value = String(kw).replace('.', ',');
+    if (s.kw > 0) kw = s.kw; custom = !!s.custom && s.kw > 0;
   } catch (_) {}
   const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw, custom })); } catch (_) {} };
   const hhmm = (d) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   function timing(diff, b) {
     document.querySelectorAll('.charger').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.kw === 'custom' ? custom : !custom && Number(c.dataset.kw) === kw)));
-    $('customBox').hidden = !custom;
     $('chgCustomSub').textContent = custom && kw > 0 ? String(kw).replace('.', ',') + ' kW' : 'La que marque el coche al cargar';
     const eff = Math.min(kw, CAR_MAX);
     $('capNote').hidden = !(kw > CAR_MAX);
@@ -356,36 +375,23 @@
     timing(diff, b);
     save(a, b);
   }
+  const card = $('kwCard');
   document.querySelectorAll('.charger').forEach((btn) => btn.addEventListener('click', () => {
     if (btn.dataset.kw === 'custom') {
-      custom = true; const v = parseFloat($('kwInput').value.replace(',', '.')); kw = v > 0 ? v : 0;
-      calc(); $('kwInput').focus(); // the field then rises above the keyboard (liftAboveKeyboard)
+      $('kwInput').value = custom ? String(kw).replace('.', ',') : '';
+      $('kwHint').textContent = 'Mientras carga, el coche o la app de Kia muestran los kW reales.';
+      card.showModal();
+      $('kwInput').focus(); // the card sits near the top: the keyboard opens below it and the page never scrolls
     } else { custom = false; kw = Number(btn.dataset.kw); calc(); }
   }));
-  $('kwInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('kwInput').blur(); });
-
-  // Keep "Otra potencia" just above the iPhone keyboard while typing the kW.
-  const vv = window.visualViewport;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function liftAboveKeyboard() {
-    if (!vv || document.activeElement !== $('kwInput')) return;
-    const box = $('customBox').getBoundingClientRect();
-    const top = vv.offsetTop + 70, bottom = vv.offsetTop + vv.height - 12; // the part of the page left visible
-    let delta = 0;
-    if (box.bottom > bottom) delta = box.bottom - bottom;
-    else if (box.top < top) delta = box.top - top;
-    if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: reduce ? 'auto' : 'smooth' });
-  }
-  $('kwInput').addEventListener('focus', () => {
-    document.documentElement.classList.add('kb-open');   // room below, so the field can scroll up
-    setTimeout(liftAboveKeyboard, 320);                   // after the keyboard has slid in
-    if (vv) vv.addEventListener('resize', liftAboveKeyboard);
+  $('kwForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = parseFloat($('kwInput').value.replace(',', '.'));
+    if (!(v > 0 && v <= 50)) { $('kwHint').textContent = 'Escribe los kW del cargador, por ejemplo 6,6.'; return; }
+    custom = true; kw = Math.round(v * 10) / 10;
+    $('kwInput').blur(); card.close(); calc();
   });
-  $('kwInput').addEventListener('blur', () => {
-    document.documentElement.classList.remove('kb-open');
-    if (vv) vv.removeEventListener('resize', liftAboveKeyboard);
-  });
-  $('kwInput').addEventListener('input', () => { const v = parseFloat($('kwInput').value.replace(',', '.')); kw = v > 0 ? v : 0; calc(); });
+  $('kwCancel').addEventListener('click', () => { $('kwInput').blur(); card.close(); });
   setInterval(calc, 30000); // keep "si lo enchufas ahora" current while the app stays open
 
   document.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', () => {
