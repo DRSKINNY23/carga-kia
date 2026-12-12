@@ -150,6 +150,10 @@
   .charger span { font-size: 14px; color: var(--ink-2); }
   .charger[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #04241c; box-shadow: 0 0 18px rgba(79, 227, 193, .45); }
   .charger[aria-pressed="true"] span { color: #0b3b2f; }
+  .charger--wide { grid-column: 1 / -1; }
+  .custom-kw { margin-top: 14px; }
+  .custom-kw .num input { font-size: 34px; padding-right: 56px; }
+  .hint { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); }
   .warn { margin: 0; padding: 14px 16px; border-radius: var(--r-lg); font-size: 17px; color: #ffe2a8; background: rgba(255, 176, 32, .16); border: 1px solid rgba(255, 196, 92, .35); }
   [hidden] { display: none !important; }
 
@@ -240,7 +244,14 @@
         <button type="button" class="charger" data-kw="3.7"><b>3,7 kW</b><span>Enchufe 16 A</span></button>
         <button type="button" class="charger" data-kw="7.4"><b>7,4 kW</b><span>Wallbox</span></button>
         <button type="button" class="charger" data-kw="11"><b>11 kW</b><span>Wallbox trifásico</span></button>
+        <button type="button" class="charger charger--wide" data-kw="custom" id="chgCustom"><b>Otra potencia</b><span id="chgCustomSub">La que marque el coche al cargar</span></button>
       </div>
+      <div class="custom-kw" id="customBox" hidden>
+        <label class="label" for="kwInput">Potencia del cargador</label>
+        <div class="num"><input id="kwInput" type="text" inputmode="decimal" autocomplete="off" placeholder="5,0"><span aria-hidden="true">kW</span></div>
+        <p class="hint">Mientras carga, el coche o la app de Kia muestran los kW reales.</p>
+      </div>
+      <p class="result__note" id="capNote" hidden>El EV3 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
     </div>
   </section>
 
@@ -264,16 +275,25 @@
   const clamp = (n) => Math.min(100, Math.max(0, n));
   const read = (id) => { const n = parseInt(String($(id).value).replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
 
-  const EFF = 0.9; // about 10 % is lost between the plug and the battery
-  let kw = 7.4;
-  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to; if (s.kw > 0) kw = s.kw; } catch (_) {}
-  const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw })); } catch (_) {} };
+  const EFF = 0.9;      // about 10 % is lost between the plug and the battery (matches Kia's 10-100 % in 5 h 20 min at 11 kW)
+  const CAR_MAX = 11;   // Kia EV3 on-board AC charger limit (Kia EU spec)
+  let kw = 7.4, custom = false;
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to;
+    if (s.kw > 0) kw = s.kw; custom = !!s.custom; if (custom) $('kwInput').value = String(kw).replace('.', ',');
+  } catch (_) {}
+  const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw, custom })); } catch (_) {} };
   const hhmm = (d) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   function timing(diff, b) {
-    document.querySelectorAll('.charger').forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.kw) === kw)));
-    if (!(diff > 0)) { $('dur').textContent = '--'; $('ready').textContent = ''; $('slow').hidden = true; return; }
-    const minutes = Math.ceil((diff / (kw * EFF)) * 60 / 5) * 5; // round up to 5 minutes
+    document.querySelectorAll('.charger').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.kw === 'custom' ? custom : !custom && Number(c.dataset.kw) === kw)));
+    $('customBox').hidden = !custom;
+    $('chgCustomSub').textContent = custom && kw > 0 ? String(kw).replace('.', ',') + ' kW' : 'La que marque el coche al cargar';
+    const eff = Math.min(kw, CAR_MAX);
+    $('capNote').hidden = !(kw > CAR_MAX);
+    if (!(diff > 0) || !(eff > 0)) { $('dur').textContent = '--'; $('ready').textContent = custom && !(kw > 0) ? 'Escribe la potencia del cargador.' : ''; $('slow').hidden = true; return; }
+    const minutes = Math.ceil((diff / (eff * EFF)) * 60 / 5) * 5; // round up to 5 minutes
     const h = Math.floor(minutes / 60), m = minutes % 60;
     $('dur').textContent = (h ? h + ' h' : '') + (h && m ? ' ' : '') + (m || !h ? m + ' min' : '');
     const end = new Date(Date.now() + minutes * 60000);
@@ -313,7 +333,13 @@
     timing(diff, b);
     save(a, b);
   }
-  document.querySelectorAll('.charger').forEach((btn) => btn.addEventListener('click', () => { kw = Number(btn.dataset.kw); calc(); }));
+  document.querySelectorAll('.charger').forEach((btn) => btn.addEventListener('click', () => {
+    if (btn.dataset.kw === 'custom') {
+      custom = true; const v = parseFloat($('kwInput').value.replace(',', '.')); kw = v > 0 ? v : 0;
+      calc(); $('kwInput').focus();
+    } else { custom = false; kw = Number(btn.dataset.kw); calc(); }
+  }));
+  $('kwInput').addEventListener('input', () => { const v = parseFloat($('kwInput').value.replace(',', '.')); kw = v > 0 ? v : 0; calc(); });
   setInterval(calc, 30000); // keep "si lo enchufas ahora" current while the app stays open
 
   document.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', () => {
