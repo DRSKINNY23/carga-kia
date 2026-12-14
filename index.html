@@ -311,7 +311,7 @@
         <button type="button" class="charger" data-kw="11"><b>11 kW</b><span>Wallbox trifásico</span></button>
         <button type="button" class="charger charger--wide" data-kw="custom" id="chgCustom"><b>Otra potencia</b><span id="chgCustomSub">La que marque el coche al cargar</span></button>
       </div>
-      <p class="result__note" id="capNote" hidden>El EV3 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
+      <p class="result__note" id="capNote" hidden>El EV4 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
     </div>
   </section>
 
@@ -322,7 +322,7 @@
 
 <dialog class="sheet" id="tableSheet" aria-labelledby="sheet-h">
   <div class="sheet__head">
-    <div><h2 id="sheet-h">Tabla de equivalencias</h2><p>Kia EV3 · 58,3 kWh · 1 % = 0,583 kWh</p></div>
+    <div><h2 id="sheet-h">Tabla de equivalencias</h2><p>Kia EV4 · 58,3 kWh · 1 % = 0,583 kWh</p></div>
     <button type="button" class="sheet__close" id="closeTable" aria-label="Cerrar la tabla">✕</button>
   </div>
   <div class="sheet__body"><div class="cols" id="table"></div></div>
@@ -355,7 +355,7 @@
   const read = (id) => { const n = parseInt(String($(id).value).replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
 
   const EFF = 0.9;      // about 10 % is lost between the plug and the battery (matches Kia's 10-100 % in 5 h 20 min at 11 kW)
-  const CAR_MAX = 11;   // Kia EV3 on-board AC charger limit (Kia EU spec)
+  const CAR_MAX = 11;   // Kia EV4 on-board AC charger limit (Kia EU spec)
   let kw = 7.4, custom = false, pre = 30;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
