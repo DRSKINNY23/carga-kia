@@ -281,10 +281,8 @@
     <div>
       <div class="field__top"><span class="label" id="chg-l">Cargador</span><span class="kwh">Se queda guardado</span></div>
       <div class="chargers" role="group" aria-labelledby="chg-l">
-        <button type="button" class="charger" data-kw="2.3"><b>2,3 kW</b><span>Enchufe normal</span></button>
-        <button type="button" class="charger" data-kw="3.7"><b>3,7 kW</b><span>Enchufe 16 A</span></button>
-        <button type="button" class="charger" data-kw="7.4"><b>7,4 kW</b><span>Wallbox</span></button>
-        <button type="button" class="charger" data-kw="11"><b>11 kW</b><span>Wallbox trifásico</span></button>
+        <button type="button" class="charger" data-kw="2.2"><b>2,2 kW</b><span>Más lenta</span></button>
+        <button type="button" class="charger" data-kw="3.4"><b>3,4 kW</b><span>Más rápida</span></button>
         <button type="button" class="charger charger--wide" data-kw="custom" id="chgCustom"><b>Otra potencia</b><span id="chgCustomSub">La que marque el coche al cargar</span></button>
       </div>
       <p class="result__note" id="capNote" hidden>El EV4 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
@@ -345,11 +343,13 @@
 
   const EFF = 0.9;      // about 10 % is lost between the plug and the battery (matches Kia's 10-100 % in 5 h 20 min at 11 kW)
   const CAR_MAX = 11;   // Kia EV4 on-board AC charger limit (Kia EU spec)
-  let kw = 7.4, custom = false;
+  const KWS = [2.2, 3.4];
+  let kw = 2.2, custom = false;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
     if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to;
-    if (s.kw > 0) kw = s.kw; custom = !!s.custom && s.kw > 0;
+    custom = !!s.custom && s.kw > 0;
+    if (s.kw > 0 && (custom || KWS.includes(s.kw))) kw = s.kw; // old presets (2,3/3,7/7,4/11) fall back to 2,2
     if (/^\d\d:\d\d$/.test(s.dep || '')) $('dep').value = s.dep;
   } catch (_) {}
   const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw, custom, dep: $('dep').value })); } catch (_) {} };
