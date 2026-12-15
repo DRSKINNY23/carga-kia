@@ -122,8 +122,6 @@
     font: inherit; font-size: 17px; font-weight: 650; color: var(--ink-2);
     background: rgba(255, 255, 255, .06); touch-action: manipulation;
   }
-  .chip-pre { flex: 1; min-height: 46px; border-radius: var(--r-pill); border: 1px solid var(--edge-soft); font: inherit; font-size: 17px; font-weight: 650; color: var(--ink-2); background: rgba(255, 255, 255, .06); touch-action: manipulation; }
-  .chip-pre[aria-pressed="true"],
   .preset[aria-pressed="true"] { color: #04241c; background: var(--accent); border-color: transparent; box-shadow: 0 0 18px rgba(79, 227, 193, .45); }
   input:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
@@ -139,7 +137,7 @@
   .result__line { margin: 0; font-size: 17px; color: var(--ink-2); }
 
   .result__time { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--edge); }
-  .result__big small.day { color: var(--ink-2); font-size: 22px; }
+  .result__big small.day { display: block; margin: 8px 0 0; color: var(--ink-2); font-size: 22px; white-space: nowrap; }
   .plan { margin: 12px auto 0; padding: 0; list-style: none; display: grid; gap: 6px; max-width: 330px; text-align: left; }
   .plan li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; font-size: 16px; color: var(--ink-2); }
   .plan b { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -276,29 +274,8 @@
     <div>
       <label class="label" for="dep">Lo quiero listo a las</label>
       <input class="time-input" id="dep" type="time" value="08:00" style="margin-top:10px">
-      <span class="sub-label" id="pre-l">Calefacción antes de salir</span>
-      <div class="presets" role="group" aria-labelledby="pre-l">
-        <button type="button" class="chip-pre" data-pre="0">No</button>
-        <button type="button" class="chip-pre" data-pre="15">15 min</button>
-        <button type="button" class="chip-pre" data-pre="30">30 min</button>
-        <button type="button" class="chip-pre" data-pre="45">45 min</button>
-      </div>
     </div>
   </section>
-
-  <section class="glass result" aria-live="polite">
-    <p class="result__lead" id="plugLead">Enchúfalo a las</p>
-    <p class="result__big" id="plug">00:05<small class="day">hoy</small></p>
-    <ul class="plan" id="plan"></ul>
-    <p class="result__note" id="climaTip" hidden></p>
-    <p class="result__note" id="slow" hidden>Por encima del 90 % carga más despacio: puede tardar un poco más.</p>
-    <div class="result__time">
-      <p class="result__lead">Programa la carga en</p>
-      <p class="result__mid" id="res">29,1 kWh</p>
-      <p class="result__line" id="resLine">del 30 % al 80 % · <span id="dur">4 h 25 min</span> de carga</p>
-    </div>
-  </section>
-  <p class="warn" id="warn" role="alert" hidden></p>
 
   <section class="glass controls" aria-labelledby="chg-l">
     <div>
@@ -313,6 +290,19 @@
       <p class="result__note" id="capNote" hidden>El EV4 carga en casa como máximo a 11 kW: el tiempo se calcula con 11 kW.</p>
     </div>
   </section>
+
+  <section class="glass result" aria-live="polite">
+    <p class="result__lead" id="plugLead">Enchúfalo a las</p>
+    <p class="result__big" id="plug">00:35<small class="day">hoy</small></p>
+    <ul class="plan" id="plan"></ul>
+    <p class="result__note" id="slow" hidden>Por encima del 90 % carga más despacio: puede tardar un poco más.</p>
+    <div class="result__time">
+      <p class="result__lead">Programa la carga en</p>
+      <p class="result__mid" id="res">29,1 kWh</p>
+      <p class="result__line" id="resLine">del 30 % al 80 % · <span id="dur">4 h 25 min</span> de carga</p>
+    </div>
+  </section>
+  <p class="warn" id="warn" role="alert" hidden></p>
 
   <footer>
     <button type="button" class="link-quiet" id="openTable" aria-haspopup="dialog">Ver tabla de equivalencias</button>
@@ -355,14 +345,14 @@
 
   const EFF = 0.9;      // about 10 % is lost between the plug and the battery (matches Kia's 10-100 % in 5 h 20 min at 11 kW)
   const CAR_MAX = 11;   // Kia EV4 on-board AC charger limit (Kia EU spec)
-  let kw = 7.4, custom = false, pre = 30;
+  let kw = 7.4, custom = false;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
     if (s.from != null) $('from').value = s.from; if (s.to != null) $('to').value = s.to;
     if (s.kw > 0) kw = s.kw; custom = !!s.custom && s.kw > 0;
-    if (/^\d\d:\d\d$/.test(s.dep || '')) $('dep').value = s.dep; if ([0, 15, 30, 45].includes(s.pre)) pre = s.pre;
+    if (/^\d\d:\d\d$/.test(s.dep || '')) $('dep').value = s.dep;
   } catch (_) {}
-  const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw, custom, dep: $('dep').value, pre })); } catch (_) {} };
+  const save = (a, b) => { try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, kw, custom, dep: $('dep').value })); } catch (_) {} };
   const hhmm = (d) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   const dayWord = (d) => {
@@ -378,11 +368,10 @@
   // Works backwards from the departure time: departure − heating time − charging time = when to plug in.
   function timing(diff, a, b) {
     document.querySelectorAll('.charger').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.kw === 'custom' ? custom : !custom && Number(c.dataset.kw) === kw)));
-    document.querySelectorAll('.chip-pre').forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.pre) === pre)));
     $('chgCustomSub').textContent = custom && kw > 0 ? String(kw).replace('.', ',') + ' kW' : 'La que marque el coche al cargar';
     const eff = Math.min(kw, CAR_MAX);
     $('capNote').hidden = !(kw > CAR_MAX);
-    const plan = $('plan'); plan.innerHTML = ''; $('slow').hidden = true; $('climaTip').hidden = true;
+    const plan = $('plan'); plan.innerHTML = ''; $('slow').hidden = true;
     const [hh, mm] = ($('dep').value || '').split(':').map(Number);
     if (!(diff > 0) || !(eff > 0) || !Number.isFinite(hh)) {
       $('plugLead').textContent = 'Enchúfalo a las'; $('plug').innerHTML = '--:--'; $('dur').textContent = '--';
@@ -394,8 +383,7 @@
     const now = new Date();
     const dep = new Date(now); dep.setHours(hh, mm, 0, 0);
     if (dep <= now) dep.setDate(dep.getDate() + 1);               // the next time it is that hour
-    const chargeEnd = new Date(dep.getTime() - pre * 60000);       // charging finishes when the heating starts
-    const plugAt = new Date(chargeEnd.getTime() - minutes * 60000);
+    const plugAt = new Date(dep.getTime() - minutes * 60000);
     plugAt.setMinutes(Math.floor(plugAt.getMinutes() / 5) * 5, 0, 0); // a round time, never later
     const li = (t, txt) => plan.insertAdjacentHTML('beforeend', '<li><b>' + t + '</b><span>' + txt + '</span></li>');
 
@@ -403,19 +391,14 @@
       $('plugLead').textContent = 'Enchúfalo a las';
       $('plug').innerHTML = hhmm(plugAt) + '<small class="day">' + dayWord(plugAt) + '</small>';
       li(hhmm(plugAt), 'Empieza a cargar');
-      if (pre) {
-        li(hhmm(chargeEnd), 'Llega al ' + b + ' % y se enciende la calefacción');
-        li(hhmm(dep), 'Coche caliente y listo. Déjalo enchufado hasta salir: así la calefacción usa la luz de casa y no la batería.');
-      } else {
-        li(hhmm(dep), 'Llega al ' + b + ' % y listo para salir');
-      }
+      li(hhmm(dep), 'Llega al ' + b + ' % y listo para salir');
     } else {
       $('plugLead').textContent = 'No da tiempo: enchúfalo ya';
       const endNow = new Date(now.getTime() + minutes * 60000);
       $('plug').innerHTML = 'Ya';
       if (endNow <= dep) {
         li(hhmm(endNow), 'Llega al ' + b + ' %');
-        li(hhmm(dep), 'Listo para salir' + (pre ? ', con ' + Math.round((dep - endNow) / 60000) + ' min de calefacción enchufado' : ''));
+        li(hhmm(dep), 'Listo para salir');
       } else {
         const done = Math.max(0, (dep - now) / 60000) / minutes;
         const reach = Math.floor(a + (b - a) * done);
@@ -423,8 +406,6 @@
       }
     }
     $('slow').hidden = !(b > 90);
-    $('climaTip').hidden = !pre;
-    $('climaTip').textContent = 'Programa la climatización en el coche o en la app de Kia para salir a las ' + hhmm(dep) + '.';
   }
 
   function battery(a, b) {
@@ -505,7 +486,6 @@
     window.scrollTo({ top: lockedY, behavior: 'instant' });
     document.documentElement.style.removeProperty('--vv-top');
   }
-  document.querySelectorAll('.chip-pre').forEach((c) => c.addEventListener('click', () => { pre = Number(c.dataset.pre); calc(); }));
   $('dep').addEventListener('input', calc);
   $('dep').addEventListener('change', calc);
   setInterval(calc, 30000); // keep the plan current while the app stays open
